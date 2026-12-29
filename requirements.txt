@@ -1,0 +1,9 @@
+fastapi>=0.115.0
+uvicorn>=0.30.0
+numpy>=2.0.0
+pillow>=10.4.0
+python-dateutil>=2.9.0
+pydantic>=2.8.0
+
+# Optional cross-platform OCR (Windows 10/11 uses built-in Windows OCR automatically)
+# pytesseract>=0.3.13

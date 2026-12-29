@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UPI Fraud Checker — OCR & Anomaly Detection</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <div>
+          <h1>UPI Fraud Checker</h1>
+          <p class="subtitle">OCR Receipt Parser · ELA Forensics · Isolation Forest Anomaly Detection</p>
+        </div>
+      </div>
+
+      <div class="header-meta">
+        <span class="engine-pill" id="enginePill" title="Active OCR backend">
+          <span class="dot"></span>
+          <span id="engineText">OCR: Checking...</span>
+        </span>
+        <div class="mini-stats">
+          <div class="mini-stat"><strong id="statTotal">0</strong><span>Scans</span></div>
+          <div class="mini-stat danger"><strong id="statHigh">0</strong><span>High Risk</span></div>
+          <div class="mini-stat safe"><strong id="statSafe">0</strong><span>Safe</span></div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist">
+      <button class="tab-btn active" data-tab="image" role="tab">Screenshot Analyzer</button>
+      <button class="tab-btn" data-tab="text" role="tab">Paste OCR Text</button>
+      <button class="tab-btn" data-tab="history" role="tab">Scan History</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: SCREENSHOT UPLOAD -->
+    <section id="tab-image" class="tab-panel active">
+      <div class="card upload-card">
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/bmp" hidden />
+          <div class="drop-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <h2>Drop a UPI payment screenshot here</h2>
+          <p>Supports GPay, PhonePe, Paytm, BHIM, Amazon Pay, CRED · PNG, JPG, WebP (max 12 MB)</p>
+          <div class="drop-actions">
+            <button type="button" class="btn btn-primary" id="browseBtn">Choose Screenshot</button>
+          </div>
+        </div>
+
+        <details class="override-details">
+          <summary>Optional: Provide manual OCR text override</summary>
+          <textarea
+            id="ocrOverride"
+            rows="3"
+            placeholder="Leave empty to auto-run OCR on the uploaded image, or paste text here to override OCR..."
+          ></textarea>
+        </details>
+
+        <div class="samples-section">
+          <div class="samples-header">
+            <h3>Try Built-in Test Screenshots</h3>
+            <span class="hint">Click any sample to run real OCR + ELA + Isolation Forest live</span>
+          </div>
+          <div class="samples-grid" id="samplesGrid">
+            <div class="sample-loading">Loading samples...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TEXT-ONLY MODE -->
+    <section id="tab-text" class="tab-panel">
+      <div class="card text-card">
+        <h2>Analyze Pasted UPI Receipt Text</h2>
+        <p class="muted">Quickly check suspicious SMS or copied screenshot text without uploading an image.</p>
+        <textarea
+          id="manualText"
+          rows="8"
+          placeholder="Example:&#10;Payment Successful&#10;₹15,000.00&#10;Paid to: Rahul Traders&#10;rahultraders@okaxis&#10;UPI transaction ID: 123456789012&#10;29 Dec 2026, 6:45 PM"
+        ></textarea>
+        <div class="text-actions">
+          <input type="text" id="manualLabel" placeholder="Label (optional, e.g. Buyer Claim)" />
+          <button type="button" class="btn btn-secondary" id="fillFraudSampleBtn">Load Scam Example</button>
+          <button type="button" class="btn btn-primary" id="analyzeTextBtn">Run Fraud Check</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: HISTORY -->
+    <section id="tab-history" class="tab-panel">
+      <div class="card history-card">
+        <div class="history-header">
+          <div>
+            <h2>Scan History & Duplicate UTR Ledger</h2>
+            <p class="muted">Previously scanned UTRs are tracked locally in SQLite to catch reused payment screenshots.</p>
+          </div>
+          <div class="history-actions">
+            <button type="button" class="btn btn-secondary" id="refreshHistoryBtn">Refresh</button>
+            <button type="button" class="btn btn-danger-ghost" id="clearHistoryBtn">Clear History</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>File / Source</th>
+                <th>App</th>
+                <th>Amount</th>
+                <th>UTR</th>
+                <th>Status</th>
+                <th>Risk Score</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody">
+              <tr><td colspan="8" class="empty-cell">No scans yet. Upload a screenshot or click a demo sample.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOADING OVERLAY -->
+    <div id="loadingBanner" class="loading-banner hidden">
+      <div class="spinner"></div>
+      <div>
+        <strong id="loadingTitle">Running multi-layer fraud inspection...</strong>
+        <p>Extracting OCR text · Computing ELA heatmap · Checking NPCI rules · Scoring Isolation Forest</p>
+      </div>
+    </div>
+
+    <!-- ERROR BANNER -->
+    <div id="errorBanner" class="error-banner hidden"></div>
+
+    <!-- ANALYSIS RESULTS -->
+    <section id="resultsSection" class="results-section hidden">
+      <div class="results-topbar">
+        <div>
+          <span class="pill-source" id="resultSource">SCREENSHOT</span>
+          <h2 id="resultFilename">screenshot.png</h2>
+        </div>
+        <div class="results-actions">
+          <button type="button" class="btn btn-secondary" id="exportJsonBtn">Export JSON Report</button>
+          <button type="button" class="btn btn-ghost" id="closeResultBtn">New Scan</button>
+        </div>
+      </div>
+
+      <!-- SCORE & VERDICT HERO -->
+      <div class="summary-grid">
+        <div class="card gauge-card">
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 180 180">
+              <circle class="gauge-track" cx="90" cy="90" r="74" />
+              <circle class="gauge-fill" id="gaugeFill" cx="90" cy="90" r="74" />
+            </svg>
+            <div class="gauge-center">
+              <span class="gauge-score" id="gaugeScore">0</span>
+              <span class="gauge-label">/ 100 RISK</span>
+            </div>
+          </div>
+          <div class="verdict-badge" id="verdictBadge">LOOKS GENUINE</div>
+          <p class="recommendation" id="recommendationText"></p>
+        </div>
+
+        <div class="card breakdown-card">
+          <div class="amount-hero" id="amountHero">
+            <div>
+              <span class="amount-hero-label">DETECTED PAYMENT AMOUNT</span>
+              <strong class="amount-hero-value" id="amountHeroValue">—</strong>
+            </div>
+            <div class="amount-hero-meta">
+              <span class="amount-source-pill" id="amountSourcePill">Waiting for scan</span>
+              <small id="amountRawText"></small>
+            </div>
+          </div>
+
+          <h3>Detection Layer Breakdown</h3>
+          <div class="subscore-list">
+            <div class="subscore-item">
+              <div class="subscore-head">
+                <span>UPI Rules & UTR Integrity</span>
+                <strong id="subRulesVal">0/100</strong>
+              </div>
+              <div class="bar"><div class="bar-fill" id="subRulesBar"></div></div>
+              <small>Checks 12-digit UTR, duplicates, status conflicts, typos & phishing VPAs</small>
+            </div>
+            <div class="subscore-item">
+              <div class="subscore-head">
+                <span>Image Forensics (ELA & Noise)</span>
+                <strong id="subForensicsVal">0/100</strong>
+              </div>
+              <div class="bar"><div class="bar-fill" id="subForensicsBar"></div></div>
+              <small>Error Level Analysis hotspots, noise floor mismatch, cover-up boxes, EXIF edits</small>
+            </div>
+            <div class="subscore-item">
+              <div class="subscore-head">
+                <span>ML Anomaly Score (Isolation Forest)</span>
+                <strong id="subAnomalyVal">0/100</strong>
+              </div>
+              <div class="bar"><div class="bar-fill" id="subAnomalyBar"></div></div>
+              <small id="iforestMeta">Raw Isolation Forest path score: —</small>
+            </div>
+            <div class="subscore-item">
+              <div class="subscore-head">
+                <span>OCR Receipt Completeness</span>
+                <strong id="subOcrVal">0%</strong>
+              </div>
+              <div class="bar bar-info"><div class="bar-fill" id="subOcrBar"></div></div>
+              <small id="ocrEngineMeta">Extracted fields out of 6 core UPI attributes</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- INSPECTOR + EXTRACTED FIELDS -->
+      <div class="details-grid">
+        <div class="card inspector-card" id="inspectorCard">
+          <div class="inspector-header">
+            <h3>Visual Forensics Inspector</h3>
+            <div class="view-switcher" role="group">
+              <button class="view-btn active" data-view="original">Original</button>
+              <button class="view-btn" data-view="ela">ELA Heatmap</button>
+              <button class="view-btn" data-view="noise">Noise Map</button>
+              <button class="view-btn" data-view="ocr">OCR Overlay</button>
+            </div>
+          </div>
+          <div class="canvas-stage">
+            <canvas id="inspectorCanvas"></canvas>
+            <img id="inspectorImg" alt="Forensic inspection view" class="hidden" />
+          </div>
+          <p class="inspector-caption" id="inspectorCaption">
+            Original screenshot preview. Switch to ELA Heatmap to inspect localized compression anomalies.
+          </p>
+          <div class="forensics-metrics" id="forensicsMetrics"></div>
+        </div>
+
+        <div class="right-stack">
+          <div class="card fields-card">
+            <h3>Extracted UPI Payment Details</h3>
+            <div class="fields-grid" id="fieldsGrid"></div>
+          </div>
+
+          <div class="card anomaly-card">
+            <h3>Isolation Forest Outlier Analysis</h3>
+            <div id="anomalyContent"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FLAGS LIST -->
+      <div class="card flags-card">
+        <div class="flags-header">
+          <h3>Evidence & Flagged Signals</h3>
+          <div class="flags-summary" id="flagsSummary"></div>
+        </div>
+        <div class="flags-list" id="flagsList"></div>
+      </div>
+
+      <!-- RAW OCR TEXT -->
+      <div class="card raw-ocr-card">
+        <details>
+          <summary>View Raw Extracted OCR Text</summary>
+          <pre id="rawOcrText"></pre>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>
+      <strong>Safety note:</strong> Always verify received payments directly inside your own UPI/bank app before releasing goods or money.
+      Screenshot checks are an auxiliary fraud-screening layer.
+    </p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
